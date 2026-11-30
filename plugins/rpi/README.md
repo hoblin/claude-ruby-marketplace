@@ -35,7 +35,7 @@ The brainstorm note (`rpi:create_note`) keeps each decision with its reasons, wh
 
 ### Plan: from decisions to tickets
 
-When no question is left open, the decisions become tickets (`rpi:gh-issue`). A ticket answers WHAT problem we solve, WHY it matters and HOW: the approach decided in business logic and architecture, never the implementation details, which are the worker's. Its label says how far it was thought through: `decided`, `draft`, `agent-filed` or `audit`.
+When no question is left open, the decisions become tickets (`rpi:gh-issue`). A ticket answers WHAT problem we solve, WHY it matters and HOW: the approach decided in business logic and architecture, never the implementation details, which are the worker's. Its label says how far it was thought through: `decided`, `draft`, `agent-filed` or `audit`. An audit ticket names only the area to sweep and how, from [its own template](skills/gh-issue/audit-template.md).
 
 Large work is decomposed into small tickets rather than planned in detail: the first tickets are written in full (`decided`), the later ones get their details once the first are built (`draft`), since building changes the decisions. A small ticket is a small context, and the agent works better in it.
 
