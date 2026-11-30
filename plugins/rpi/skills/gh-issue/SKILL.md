@@ -26,7 +26,7 @@ A label says how far a ticket was thought through:
 - `decided`: discussed with the human, no open questions; ready to hand out.
 - `draft`: the direction is decided, the details wait for the work before it; worked through with the human before it's handed out.
 - `agent-filed`: an agent filed it on its own, with no human decision behind it; material for a decision, triaged with the human.
-- `audit`: a focused sweep of one aspect across the project.
+- `audit`: a focused sweep of one aspect across the project; the ticket is written from [the audit template](audit-template.md), which replaces the shape above.
 
 What counts is whether a human decided it, not who typed it: a ticket written down from a discussion with the human, with no open questions left, is `decided`. A label the repository lacks is created with `gh label create`.
 
