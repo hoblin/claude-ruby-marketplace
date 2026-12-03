@@ -22,7 +22,7 @@ A role follows what you're doing, not how your session began. Discussing ideas w
 
 ## Outside the path
 
-Some skills and tools serve any step: `rpi:create_handoff` and `rpi:resume_handoff` pause a session and pick it up later; `rpi:sessions` and `session2md` read an earlier session; `rpi:document-code` decides on comments; `rpi:thoughts_init` links a repository or a new clone to thoughts.
+Some skills and tools serve any step: `rpi:create_handoff` and `rpi:resume_handoff` pause a session and pick it up later; `rpi:sessions` and `session2md` read an earlier session; `rpi:document-code` decides on comments; `rpi:write-tests` says what a test is for; `rpi:thoughts_init` links a repository or a new clone to thoughts.
 
 ## Leading someone new to rpi
 
