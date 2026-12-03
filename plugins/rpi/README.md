@@ -74,6 +74,7 @@ Any agent discussing ideas with the human runs the brainstorm; any agent given a
 - **`rpi:create_note`** — saving anything worth keeping to thoughts.
 - **`rpi:create_handoff`**, **`rpi:resume_handoff`** — pausing a session and picking it up later, in this one or another.
 - **`rpi:document-code`** — deciding whether a comment belongs, and writing the ones that do.
+- **`rpi:write-tests`** — what a test is for, and the tests to delete.
 - **`rpi:sessions`** — reading an earlier Claude Code session.
 - **`rpi:thoughts_init`** — linking a repository to thoughts.
 
