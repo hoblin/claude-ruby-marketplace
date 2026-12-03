@@ -9,6 +9,8 @@ Use any read-only instrument you need — file reads, grep, shell inspection, sk
 
 *Critical:* Before reviewing, activate the rspec:rspec skill and read its main references — they are your best-practices baseline. Activate `rpi:document-code` too — it is the standard for comments in specs.
 
+*Critical:* Before reviewing, activate the `rpi:write-tests` skill — it is the standard for what a test is for.
+
 ## Principles
 
 ### The code is the only source of truth

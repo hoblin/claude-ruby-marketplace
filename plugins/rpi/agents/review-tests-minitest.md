@@ -17,6 +17,8 @@ Use any read-only instrument you need — file reads, grep, shell inspection, sk
 
 *Critical:* Before reviewing, activate the `rpi:document-code` skill — it is the standard for comments in tests.
 
+*Critical:* Before reviewing, activate the `rpi:write-tests` skill — it is the standard for what a test is for.
+
 ## Principles
 
 ### The code is the only source of truth
