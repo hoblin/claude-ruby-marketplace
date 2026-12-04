@@ -27,7 +27,7 @@ CI_HASNT_CLEARED = "CI hasn't cleared the merge"
 CI_EXPECTED_BECAUSE = {
   pull_request: ["the repository has workflows that run on pull requests",
     "A workflow's filters may skip it, or GitHub didn't start CI."],
-  unreadable: ["pr-wait couldn't parse one of the repository's workflows, so it counts that one as running on pull requests",
+  unreadable: ["pr-wait couldn't parse %<path>s, so it counts it as a workflow that runs on pull requests",
     "That workflow may be broken or may not run on pull requests, or GitHub didn't start CI."],
   changed_workflows: ["it changes the repository's workflows, so pr-wait counts it as one with CI",
     "The workflows it changes may not run on pull requests, or GitHub didn't start CI."]
@@ -35,7 +35,7 @@ CI_EXPECTED_BECAUSE = {
 REPORT = "report it to whoever leads the work"
 
 USAGE = <<~TEXT
-  pr-wait — wait until a pull request's CI passes or fails, can't start for a conflict, or doesn't exist
+  pr-wait — wait until a pull request's CI passes, fails, can't start for a conflict or never starts; says what to do next
 
   Usage: pr-wait <number or URL>
 
@@ -47,13 +47,13 @@ USAGE = <<~TEXT
   - CI passed: "#{CI_CLEARS}".
   - The repository has no enabled GitHub Actions workflow that runs on pull
     requests: "#{CI_CLEARS}". A workflow that runs only on push doesn't count.
-  - It has one, or the pull request changes the repository's workflows, but nothing started
-    within #{CI_START_SECONDS} seconds of pr-wait first seeing the latest commit:
-    "#{CI_HASNT_CLEARED}".
+  - The repository has one, or a workflow pr-wait can't parse, or the pull
+    request changes the repository's workflows, but nothing started within
+    #{CI_START_SECONDS} seconds of pr-wait first seeing the latest commit: "#{CI_HASNT_CLEARED}".
   - Checks or workflow runs failed.
   - A conflict with the base branch keeps CI from starting.
   - The pull request was merged or closed.
-  - Reading it from GitHub failed.
+  - Reading it or the repository's workflows from GitHub failed.
 
   Runs GitHub starts on its own, such as Copilot's review, are left out.
   A running pr-wait follows new pushes. Changes nothing.
@@ -70,7 +70,8 @@ class GhError < StandardError; end
 
 def gh(*args)
   out, err, status = Open3.capture3("gh", *args)
-  raise GhError, err.split(GH_HINT).first.to_s.split.join(" ") unless status.success?
+  message = err.split(GH_HINT).first.to_s.split.join(" ")
+  raise GhError, (message.empty? ? "gh exited with status #{status.exitstatus}" : message) unless status.success?
 
   out
 end
@@ -80,17 +81,17 @@ def gh_json(*args)
 end
 
 def repository_ci(repo, base)
-  unreadable = false
+  unreadable = nil
   gh_json("workflow", "list", "--repo", repo, "--limit", WORKFLOW_LIMIT, "--json", "path")
     .map { |workflow| workflow["path"] }
     .select { |path| path.start_with?(REPOSITORY_WORKFLOWS) }
     .each do |path|
       events = workflow_events(repo, path, base)
-      return :pull_request if events&.intersect?(PULL_REQUEST_EVENTS)
+      return [:pull_request] if events&.intersect?(PULL_REQUEST_EVENTS)
 
-      unreadable ||= events.nil?
+      unreadable ||= path if events.nil?
     end
-  :unreadable if unreadable
+  [:unreadable, unreadable] if unreadable
 end
 
 def workflow_events(repo, path, base)
@@ -150,15 +151,15 @@ class Watch
   end
 
   def read_failure_message(message)
-    return "pr-wait stopped waiting on pull request ##{@number}: reading it or its repository's workflows from GitHub failed #{GH_FAILURES_IN_A_ROW} times in a row (#{message}). #{REPORT.capitalize}." if @read_once
+    return "pr-wait stopped waiting on pull request ##{@number}: reading it or its repository's workflows from GitHub failed #{GH_FAILURES_IN_A_ROW} times in a row (#{message}). Run pr-wait again; if it fails the same way, #{REPORT}." if @read_once
 
-    "pr-wait could not read pull request #{@pull_request} from GitHub (#{message}). Check its number or URL and that gh is signed in (gh auth status); if that doesn't fix it, #{REPORT}."
+    "pr-wait could not read pull request #{@pull_request} from GitHub (#{message}). Check its number or URL and gh itself (gh auth status); if that doesn't fix it, #{REPORT}."
   end
 
   private
 
   def conflicting(base)
-    "#{@name} conflicts with #{base}, so CI won't start on it. Merge #{base} into it with a merge commit, push, and run pr-wait again."
+    "#{@name} conflicts with #{base}, so CI won't start on it. Fetch and merge origin/#{base} into it with a merge commit, push, and run pr-wait again."
   end
 
   def failure_message(names)
@@ -166,12 +167,13 @@ class Watch
   end
 
   def nothing_started(repo, base)
-    @ci_expected_because ||= repository_ci(repo, base) || (:changed_workflows if changes_workflows?) || :none
-    return "#{@name}: the repository has no enabled GitHub Actions workflow that runs on pull requests, so #{CI_CLEARS}." if @ci_expected_because == :none
+    @ci_expected_because ||= repository_ci(repo, base) || ([:changed_workflows] if changes_workflows?) || [:none]
+    kind, path = @ci_expected_because
+    return "#{@name}: the repository has no enabled GitHub Actions workflow that runs on pull requests, so #{CI_CLEARS}." if kind == :none
     return unless Time.now - @since > CI_START_SECONDS
 
-    reason, causes = CI_EXPECTED_BECAUSE.fetch(@ci_expected_because)
-    "#{@name}: #{reason}, but no check or workflow run started within #{CI_START_SECONDS} seconds of pr-wait first seeing its latest commit. #{causes} #{CI_HASNT_CLEARED}; #{REPORT}."
+    reason, causes = CI_EXPECTED_BECAUSE.fetch(kind)
+    "#{@name}: #{format(reason, path:)}, but no check or workflow run started within #{CI_START_SECONDS} seconds of pr-wait first seeing its latest commit. #{causes} #{CI_HASNT_CLEARED}; #{REPORT}."
   end
 
   def changes_workflows?
