@@ -28,7 +28,7 @@ Repositories differ. In some, Copilot reviews a pull request on its own once it'
 6. **Ask Copilot to review again:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2.
 7. **The loop ends when Copilot's review recommends merging.**
 
-A pull request that conflicts with its base branch gets no review from Copilot until the conflict is gone: once the fix is pushed, ask Copilot again as in step 6.
+A pull request that conflicts with its base branch gets no review from Copilot until the conflict is gone: once the base branch is merged in and pushed, ask Copilot again as in step 6.
 
 When Copilot keeps raising new small points round after round, decide with the human when the pull request is done: through the manager when it leads your work, directly when you're talking with them. Copilot helps; the decision is yours and the human's.
 
