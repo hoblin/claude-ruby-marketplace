@@ -17,7 +17,7 @@ The pull request stays a draft until the loop ends.
 
 1. **Run `/rpi:review-pr self-review <number>`.** One pass reviews the change, judges the findings, fixes what you accept and pushes. Put a Monitor on CI and go on to the next pass; a CI failure reaches you through it.
 2. **Run it again with only the reviewers whose findings you fixed,** and repeat. A reviewer that found a problem focused on it and may have passed over others; with that problem fixed, a fresh blind pass reads the change without the focus it gave itself.
-3. **The loop ends when a pass leaves no finding you accept.**
+3. **The loop ends when a pass's verdict is APPROVE.** The [minor] and [nit] findings it accepts are fixed and pushed with that pass.
 
 A pull request that conflicts with its base branch gets no CI run, so a wait on it never ends. Before every wait, check `gh pr view <number> --json mergeable --jq .mergeable`: `MERGEABLE`, `CONFLICTING`, or `UNKNOWN` (still computing; ask again in a few seconds). On `CONFLICTING`, merge the base branch in with a merge commit, push, and only then wait.
 
