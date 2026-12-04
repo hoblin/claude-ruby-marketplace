@@ -4,32 +4,34 @@
 require "json"
 require "open3"
 
+WATCH_SECONDS = 15
+NO_CHECKS_SECONDS = 120
+NO_CHECKS_REPORTED = /no checks reported/
+GH_HINT = /^hint:/
+PASSING_BUCKETS = %w[pass skipping].freeze
+PASSING_RUNS = %w[success skipped neutral].freeze
+
 USAGE = <<~TEXT
   pr-wait — wait until a pull request's CI is green, has failed, or can't start for a conflict
 
-  Usage: pr-wait <number>
+  Usage: pr-wait <number or URL>
 
   Reads the pull request's checks, its workflow runs and whether it merges into
-  its base branch every 15 seconds, prints one line on the first final state
+  its base branch every #{WATCH_SECONDS} seconds, prints one line on the first final state
   and exits:
 
     green               every check passed or was skipped
-    failed: <names>     the checks that failed, once none is still running
+    failed: <names>     the checks or workflow runs that didn't pass, once none is still running
     conflicting         it conflicts with its base branch, so CI won't start
-    no checks           none registered within two minutes: the repository has no CI
+    no checks           none registered #{NO_CHECKS_SECONDS} seconds after its latest push: the repository has no CI
     merged, closed      it is no longer open
 
   Waits while GitHub still computes whether it merges, while its checks aren't
   registered yet after a push, and while a workflow run hasn't yet registered
-  the jobs that wait on others. Takes a pull request URL too, as gh does.
-  Changes nothing. Run it as a Monitor to hear when it happens.
+  the jobs that wait on others. Once it has read the pull request, a failed gh
+  call is tried again on the next read. Changes nothing. Run it as a Monitor to
+  hear when it happens.
 TEXT
-
-WATCH_SECONDS = 15
-NO_CHECKS_SECONDS = 120
-NO_CHECKS = /no checks reported/
-GH_HINT = /^hint:/
-PASSING_BUCKETS = %w[pass skipping].freeze
 
 if %w[-h --help].include?(ARGV.first)
   puts USAGE
@@ -37,47 +39,76 @@ if %w[-h --help].include?(ARGV.first)
 end
 abort USAGE unless ARGV.size == 1
 
+class GhError < StandardError; end
+
 def gh(*args)
   out, err, status = Open3.capture3("gh", *args)
-  [status.success? ? JSON.parse(out) : nil, err]
+  return [JSON.parse(out), err] if status.success?
+  return [[], err] if err.match?(NO_CHECKS_REPORTED)
+
+  raise GhError, err.split(GH_HINT).first.to_s.strip
 end
 
-def fail!(err)
-  abort "pr-wait: #{err.split(GH_HINT).first.strip}"
-end
-
-def verdict(pull_request, started)
-  pr, err = gh("pr", "view", pull_request, "--json", "state,mergeable,headRefOid,url")
-  fail!(err) unless pr
-  return pr["state"].downcase unless pr["state"] == "OPEN"
-  return "conflicting" if pr["mergeable"] == "CONFLICTING"
-
-  repo = pr["url"][%r{github\.com/([^/]+/[^/]+)/pull/}, 1]
-  runs, err = gh("run", "list", "--repo", repo, "--commit", pr["headRefOid"], "--json", "status")
-  fail!(err) unless runs
-  return if runs.any? { |run| run["status"] != "completed" }
-
-  checks, err = gh("pr", "checks", pull_request, "--json", "name,bucket")
-  checks = [] if err.match?(NO_CHECKS)
-  fail!(err) unless checks
-  if checks.empty?
-    return "no checks" if runs.empty? && Time.now - started > NO_CHECKS_SECONDS
-    return
+class Watch
+  def initialize(pull_request)
+    @pull_request = pull_request
   end
-  return if checks.any? { |check| check["bucket"] == "pending" }
 
-  failed = checks.reject { |check| PASSING_BUCKETS.include?(check["bucket"]) }.map { |check| check["name"] }
-  return "failed: #{failed.join(", ")}" if failed.any?
+  def verdict
+    pr, = gh("pr", "view", @pull_request, "--json", "state,mergeable,headRefOid,url")
+    return pr["state"].downcase unless pr["state"] == "OPEN"
+    return "conflicting" if pr["mergeable"] == "CONFLICTING"
 
-  "green" if pr["mergeable"] == "MERGEABLE"
+    pushed(pr["headRefOid"])
+    repo = pr["url"][%r{([^/]+/[^/]+)/pull/\d+}, 1]
+    runs, = gh("run", "list", "--repo", repo, "--commit", @head, "--json", "name,status,conclusion")
+    return if runs.any? { |run| run["status"] != "completed" }
+
+    checks, = gh("pr", "checks", @pull_request, "--json", "name,bucket")
+    return if checks.any? { |check| check["bucket"] == "pending" }
+
+    failed = failed_checks(checks)
+    failed = failed_runs(runs) if failed.empty?
+    return "failed: #{failed.join(", ")}" if failed.any?
+    return no_checks(runs) if checks.empty?
+
+    "green" if pr["mergeable"] == "MERGEABLE"
+  end
+
+  private
+
+  def pushed(head)
+    return if head == @head
+
+    @head = head
+    @since = Time.now
+  end
+
+  def failed_checks(checks)
+    checks.reject { |check| PASSING_BUCKETS.include?(check["bucket"]) }.map { |check| check["name"] }.uniq
+  end
+
+  def failed_runs(runs)
+    runs.reject { |run| PASSING_RUNS.include?(run["conclusion"]) }.map { |run| run["name"] }.uniq
+  end
+
+  def no_checks(runs)
+    "no checks" if runs.empty? && Time.now - @since > NO_CHECKS_SECONDS
+  end
 end
 
-pull_request = ARGV.first
-started = Time.now
+watch = Watch.new(ARGV.first)
+read = false
 
 loop do
   sleep WATCH_SECONDS
-  line = verdict(pull_request, started)
+  begin
+    line = watch.verdict
+    read = true
+  rescue GhError => error
+    abort "pr-wait: #{error.message}" unless read
+    next
+  end
   if line
     puts line
     exit

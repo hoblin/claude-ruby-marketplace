@@ -34,4 +34,4 @@ When Copilot keeps raising new small points round after round, decide with the h
 
 ## The merge
 
-When the repository or the human asks for a person's review, it comes now: the agents have already brought the pull request in order, so the person's attention goes to what only they can judge. What they point out is fixed. Then merge as the repository's `CLAUDE.md` says: a squash, with the pull request's title and body.
+When the repository or the human asks for a person's review, it comes now: the agents have already brought the pull request in order, so the person's attention goes to what only they can judge. What they point out is fixed. The merge waits for `green` from `pr-wait` (or `no checks`, in a repository without CI) and, when a person reviews, their approval. Then merge as the repository's `CLAUDE.md` says: a squash, with the pull request's title and body.
