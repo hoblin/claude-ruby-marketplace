@@ -91,8 +91,7 @@ Description: summary, test plan, breaking changes. Link to the issue.
 
 ### Step 9: CI Monitoring
 
-Run `pr-wait <number>` as a Monitor with its longest timeout, armed again when that expires; Step 10 can start while it waits. On `error:`, report it.
-On `conflicting`, merge the base branch in with a merge commit and push. After a fix for `failed` or `conflicting` is pushed, run `pr-wait` again. `no checks` means no CI ran for the pull request.
+Run `pr-wait <number>` as a Monitor with its longest timeout, armed again when that expires; Step 10 can start while it waits. The line it prints says what happened and what to do next.
 If tests fail, investigate root cause vs flakiness.
 Fix flaky tests – don't just retry; stabilize the test.
 
