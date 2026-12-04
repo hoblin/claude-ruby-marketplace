@@ -4,26 +4,25 @@
 require_relative "../lib/sessions"
 
 USAGE = <<~TEXT
-  session-watch — print each new line on a session's screen that matches a pattern
+  session-watch — wait for a line matching a pattern on a session's screen
 
   Usage: session-watch <project>:<clone> <pattern>
 
   Reads the screen of tmux window <clone> of tmux session <project> every few
-  seconds, and prints each line that matches the regular expression <pattern>
-  and wasn't on the screen at the last read. Runs until stopped; changes nothing.
-  Its output is the event stream for a Monitor.
+  seconds until a line matches the regular expression <pattern>, prints that line
+  and exits. Changes nothing. Run it as a Monitor to hear when it happens.
 TEXT
 
 Sessions.usage!(USAGE, ARGV.size == 2)
 
 window = Sessions::Window.new(Sessions::Target.parse(ARGV[0]))
 pattern = Regexp.new(ARGV[1])
-$stdout.sync = true
 
-shown = []
 loop do
-  matches = window.screen.text.grep(pattern)
-  (matches - shown).each { |line| puts "#{window.target}: #{line}" }
-  shown = matches
+  line = window.screen.text.find { |text| text.match?(pattern) }
+  if line
+    puts "#{window.target}: #{line}"
+    exit
+  end
   sleep Sessions::WATCH_SECONDS
 end
