@@ -24,6 +24,7 @@ module Sessions
   STOP_SECONDS = 5
   EXIT_SECONDS = 15
   STARTUP_SECONDS = 30
+  WATCH_SECONDS = 5
 
   module_function
 
