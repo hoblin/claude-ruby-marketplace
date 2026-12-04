@@ -7,7 +7,7 @@ require "open3"
 require "yaml"
 
 WATCH_SECONDS = 15
-NO_CHECKS_SECONDS = 120
+CI_START_SECONDS = 120
 GH_FAILURES_IN_A_ROW = 4
 NO_CHECKS_REPORTED = /no checks reported/
 WORKFLOW_NOT_AT_REF = /could not find workflow file/
@@ -18,7 +18,6 @@ STARTUP_FAILURE = "startup_failure"
 GITHUB_STARTED_EVENT = "dynamic"
 REPOSITORY_WORKFLOWS = ".github/workflows/"
 PULL_REQUEST_EVENTS = %w[pull_request pull_request_target].freeze
-UNREADABLE_WORKFLOW_EVENTS = PULL_REQUEST_EVENTS
 YAML_1_1_ON = true
 YAML_CLASSES = [Date, Time].freeze
 WORKFLOW_LIMIT = "200"
@@ -36,15 +35,18 @@ USAGE = <<~TEXT
   final state it prints one line saying what happened and what to do next, and
   exits. The final states:
 
-    CI passed, or the repository has no enabled GitHub Actions workflow that
-    runs on pull requests: "#{CI_CLEARS}".
-    The repository has such a workflow, but nothing started within #{NO_CHECKS_SECONDS} seconds
-    of pr-wait first seeing the latest commit: "#{CI_HASNT_CLEARED}".
-    Checks or workflow runs failed; a conflict keeps CI from starting; the pull
-    request was merged or closed; reading it from GitHub failed.
+  - CI passed: "#{CI_CLEARS}".
+  - The repository has no enabled GitHub Actions workflow that runs on pull
+    requests: "#{CI_CLEARS}". A workflow that runs only on push doesn't count.
+  - It has one, or the pull request changes its workflows, but nothing started
+    within #{CI_START_SECONDS} seconds of pr-wait first seeing the latest commit:
+    "#{CI_HASNT_CLEARED}".
+  - Checks or workflow runs failed.
+  - A conflict with the base branch keeps CI from starting.
+  - The pull request was merged or closed.
+  - Reading it from GitHub failed.
 
-  Runs GitHub starts on its own, such as Copilot's review, are left out. A
-  pull request that changes the repository's workflows counts as one with CI.
+  Runs GitHub starts on its own, such as Copilot's review, are left out.
   A running pr-wait follows new pushes. Changes nothing.
   Run it as a Monitor with its longest timeout, and again when that expires.
 TEXT
@@ -88,7 +90,7 @@ def workflow_events(repo, path, base)
   else []
   end
 rescue Psych::Exception
-  UNREADABLE_WORKFLOW_EVENTS
+  PULL_REQUEST_EVENTS
 rescue GhError => error
   raise unless error.message.match?(WORKFLOW_NOT_AT_REF)
 
@@ -96,8 +98,6 @@ rescue GhError => error
 end
 
 class Watch
-  attr_reader :read
-
   def initialize(pull_request)
     @pull_request = pull_request
   end
@@ -105,7 +105,8 @@ class Watch
   def verdict
     pr = gh_json("pr", "view", @pull_request, "--json", "number,state,mergeable,headRefOid,baseRefName,url")
     @read = true
-    @name = "Pull request ##{pr["number"]}"
+    @number = pr["number"]
+    @name = "Pull request ##{@number}"
     return "#{@name} was merged; there is nothing left to wait for." if pr["state"] == "MERGED"
     return "#{@name} was closed without merging; there is nothing left to wait for." unless pr["state"] == "OPEN"
     return conflicting(pr["baseRefName"]) if pr["mergeable"] == "CONFLICTING"
@@ -127,8 +128,12 @@ class Watch
     "#{@name}: CI passed on its latest commit and it merges cleanly, so #{CI_CLEARS}."
   end
 
-  def read_failed(message)
-    return "pr-wait stopped waiting on #{@name}: reading it or its repository's workflows from GitHub failed #{GH_FAILURES_IN_A_ROW} times in a row (#{message}). #{REPORT.capitalize}." if @read
+  def read?
+    @read
+  end
+
+  def read_failure_message(message)
+    return "pr-wait stopped waiting on pull request ##{@number}: reading it or its repository's workflows from GitHub failed #{GH_FAILURES_IN_A_ROW} times in a row (#{message}). #{REPORT.capitalize}." if @read
 
     "pr-wait could not read pull request #{@pull_request} from GitHub (#{message}). Check its number or URL and that gh is signed in (gh auth status); if that doesn't fix it, #{REPORT}."
   end
@@ -144,15 +149,21 @@ class Watch
   end
 
   def nothing_started(repo, base)
-    @ci = changes_workflows? || pull_request_ci?(repo, base) if @ci.nil?
+    @ci ||= if changes_workflows?
+      "it changes the repository's workflows, so pr-wait counts it as one with CI"
+    elsif pull_request_ci?(repo, base)
+      "the repository has workflows that run on pull requests"
+    else
+      false
+    end
     return "#{@name}: the repository has no enabled GitHub Actions workflow that runs on pull requests, so #{CI_CLEARS}." unless @ci
-    return unless Time.now - @since > NO_CHECKS_SECONDS
+    return unless Time.now - @since > CI_START_SECONDS
 
-    "#{@name}: the repository has workflows that run on pull requests, but none started within #{NO_CHECKS_SECONDS} seconds of pr-wait first seeing its latest commit. A workflow's filters may skip it, or GitHub didn't start CI. #{CI_HASNT_CLEARED}; #{REPORT}."
+    "#{@name}: #{@ci}, but no check or workflow run started within #{CI_START_SECONDS} seconds of pr-wait first seeing its latest commit. A workflow's filters may skip it, or GitHub didn't start CI. #{CI_HASNT_CLEARED}; #{REPORT}."
   end
 
   def changes_workflows?
-    gh_json("pr", "view", @pull_request, "--json", "files")["files"].any? { |file| file["path"].start_with?(REPOSITORY_WORKFLOWS) }
+    gh("pr", "diff", @pull_request, "--name-only").lines.any? { |path| path.start_with?(REPOSITORY_WORKFLOWS) }
   end
 
   def checks
@@ -194,9 +205,9 @@ loop do
     failures = 0
   rescue GhError, JSON::ParserError, SystemCallError => error
     failures += 1
-    next if watch.read && failures < GH_FAILURES_IN_A_ROW
+    next if watch.read? && failures < GH_FAILURES_IN_A_ROW
 
-    puts watch.read_failed(error.message)
+    puts watch.read_failure_message(error.message)
     exit 1
   end
   if line
