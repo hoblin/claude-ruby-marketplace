@@ -6,10 +6,11 @@ require "open3"
 
 WATCH_SECONDS = 15
 NO_CHECKS_SECONDS = 120
+GH_FAILURES = 4
 NO_CHECKS_REPORTED = /no checks reported/
 GH_HINT = /^hint:/
 PASSING_BUCKETS = %w[pass skipping].freeze
-PASSING_RUNS = %w[success skipped neutral].freeze
+PASSING_CONCLUSIONS = %w[success skipped neutral].freeze
 
 USAGE = <<~TEXT
   pr-wait — wait until a pull request's CI is green, has failed, or can't start for a conflict
@@ -23,14 +24,14 @@ USAGE = <<~TEXT
     green               every check passed or was skipped
     failed: <names>     the checks or workflow runs that didn't pass, once none is still running
     conflicting         it conflicts with its base branch, so CI won't start
-    no checks           none registered #{NO_CHECKS_SECONDS} seconds after its latest push: the repository has no CI
+    no checks           no CI ran for its latest commit #{NO_CHECKS_SECONDS} seconds after pr-wait first saw it
     merged, closed      it is no longer open
+    error: <message>    gh failed on the first read, or #{GH_FAILURES} reads in a row
 
   Waits while GitHub still computes whether it merges, while its checks aren't
-  registered yet after a push, and while a workflow run hasn't yet registered
-  the jobs that wait on others. Once it has read the pull request, a failed gh
-  call is tried again on the next read. Changes nothing. Run it as a Monitor to
-  hear when it happens.
+  registered yet after a push, and while any workflow run on its latest commit
+  is still running. A running pr-wait follows new pushes. Changes nothing.
+  Run it as a Monitor with its longest timeout, and again when that expires.
 TEXT
 
 if %w[-h --help].include?(ARGV.first)
@@ -43,8 +44,8 @@ class GhError < StandardError; end
 
 def gh(*args)
   out, err, status = Open3.capture3("gh", *args)
-  return [JSON.parse(out), err] if status.success?
-  return [[], err] if err.match?(NO_CHECKS_REPORTED)
+  return JSON.parse(out) if status.success?
+  return [] if err.match?(NO_CHECKS_REPORTED)
 
   raise GhError, err.split(GH_HINT).first.to_s.strip
 end
@@ -55,29 +56,30 @@ class Watch
   end
 
   def verdict
-    pr, = gh("pr", "view", @pull_request, "--json", "state,mergeable,headRefOid,url")
+    pr = gh("pr", "view", @pull_request, "--json", "state,mergeable,headRefOid,url")
     return pr["state"].downcase unless pr["state"] == "OPEN"
     return "conflicting" if pr["mergeable"] == "CONFLICTING"
 
-    pushed(pr["headRefOid"])
-    repo = pr["url"][%r{([^/]+/[^/]+)/pull/\d+}, 1]
-    runs, = gh("run", "list", "--repo", repo, "--commit", @head, "--json", "name,status,conclusion")
+    follow(pr["headRefOid"])
+    repo = pr["url"][%r{\Ahttps?://([^/]+/[^/]+/[^/]+)/pull/}, 1]
+    runs = gh("run", "list", "--repo", repo, "--commit", @head, "--json", "name,status,conclusion")
     return if runs.any? { |run| run["status"] != "completed" }
 
-    checks, = gh("pr", "checks", @pull_request, "--json", "name,bucket")
+    checks = gh("pr", "checks", @pull_request, "--json", "name,bucket")
     return if checks.any? { |check| check["bucket"] == "pending" }
 
     failed = failed_checks(checks)
     failed = failed_runs(runs) if failed.empty?
     return "failed: #{failed.join(", ")}" if failed.any?
+    return unless pr["mergeable"] == "MERGEABLE"
     return no_checks(runs) if checks.empty?
 
-    "green" if pr["mergeable"] == "MERGEABLE"
+    "green"
   end
 
   private
 
-  def pushed(head)
+  def follow(head)
     return if head == @head
 
     @head = head
@@ -89,7 +91,7 @@ class Watch
   end
 
   def failed_runs(runs)
-    runs.reject { |run| PASSING_RUNS.include?(run["conclusion"]) }.map { |run| run["name"] }.uniq
+    runs.reject { |run| PASSING_CONCLUSIONS.include?(run["conclusion"]) }.map { |run| run["name"] }.uniq
   end
 
   def no_checks(runs)
@@ -98,16 +100,21 @@ class Watch
 end
 
 watch = Watch.new(ARGV.first)
-read = false
+read_once = false
+failures = 0
 
 loop do
   sleep WATCH_SECONDS
   begin
     line = watch.verdict
-    read = true
+    read_once = true
+    failures = 0
   rescue GhError => error
-    abort "pr-wait: #{error.message}" unless read
-    next
+    failures += 1
+    next if read_once && failures < GH_FAILURES
+
+    puts "error: #{error.message}"
+    exit 1
   end
   if line
     puts line

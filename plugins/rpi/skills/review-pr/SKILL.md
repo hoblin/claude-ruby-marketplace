@@ -230,7 +230,7 @@ Your role changes from orchestrator to doer. You now have the judgment results �
 
 1. **Fix concerns** — Address [major] and [minor] issues directly in code. Apply [nit]s at own discretion. Where a fix touches a comment or docstring, activate the `rpi:document-code` skill.
 2. **Commit and push** — Commit the fixes with a descriptive message and push to the PR branch.
-3. **Monitor CI** — Run `pr-wait <PR_NUMBER>` as a Monitor and go on; a CI failure or a conflict reaches you through it. On `conflicting`, merge the base branch in with a merge commit, push and run `pr-wait` again.
+3. **Monitor CI** — Run `pr-wait <PR_NUMBER>` as a Monitor, unless one for this pull request is still running (it follows new pushes), and go on; a CI failure or a conflict reaches you through it. On `conflicting`, merge the base branch in with a merge commit, push and run `pr-wait` again.
 
 Fixes are pushed. A self-review is done here; in address-feedback mode, proceed to "Address-Feedback Finalization" below.
 
