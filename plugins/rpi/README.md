@@ -118,7 +118,7 @@ The session tools let the manager lead worker sessions in tmux: a tmux session p
 - **`session-close <project>:<clone>`** — closes an idle session; the window stays for `session-start`.
 - **`session2md <session.jsonl>`** — renders a session as the conversation it was.
 
-**`pr-wait <number or URL>`** waits on a pull request's CI and its conflicts with the base branch together, prints one line — `green`, `failed: <names>`, `conflicting`, `no ci` when none of the repository's workflows triggers for it, `merged`/`closed`, or `error: <message>` when gh fails — and exits; run it as a Monitor with its longest timeout, and again when that expires. A conflicting pull request gets no CI run, so a wait on its checks alone never ends.
+**`pr-wait <number or URL>`** waits on a pull request's CI and its conflicts with the base branch together, prints one sentence on the first final state, saying what happened and what to do next, and exits; run it as a Monitor with its longest timeout, and again when that expires. A conflicting pull request gets no CI run, so a wait on its checks alone never ends.
 
 The thoughts tools take an optional path inside the thoughts repository to act on. Without one, they act on the thoughts repository the current repository's `thoughts/` links to, and on `~/thoughts` where there is no such link.
 

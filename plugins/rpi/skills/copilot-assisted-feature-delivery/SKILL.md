@@ -28,10 +28,10 @@ Repositories differ. In some, Copilot reviews a pull request on its own once it'
 6. **Ask Copilot to review again:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2.
 7. **The loop ends when Copilot's review recommends merging.**
 
-When `pr-wait` reports `conflicting`, the pull request gets neither a CI run nor a review until the conflict is gone: merge the base branch in with a merge commit, push and run `pr-wait` again. On `error:`, report it.
+A pull request that conflicts with its base branch gets no review from Copilot either until the conflict is gone.
 
 When Copilot keeps raising new small points round after round, decide with the human when the pull request is done: through the manager when it leads your work, directly when you're talking with them. Copilot helps; the decision is yours and the human's.
 
 ## The merge
 
-When the repository or the human asks for a person's review, it comes now: the agents have already brought the pull request in order, so the person's attention goes to what only they can judge. What they point out is fixed. The merge waits for `green` from `pr-wait` (or `no ci`, when no workflow runs for it) and, when a person reviews, their approval. Then merge as the repository's `CLAUDE.md` says: a squash, with the pull request's title and body.
+When the repository or the human asks for a person's review, it comes now: the agents have already brought the pull request in order, so the person's attention goes to what only they can judge. What they point out is fixed. The merge waits for `pr-wait` reporting CI no longer holding up the merge and, when a person reviews, their approval. Then merge as the repository's `CLAUDE.md` says: a squash, with the pull request's title and body.

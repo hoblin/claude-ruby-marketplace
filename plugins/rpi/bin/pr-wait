@@ -6,44 +6,32 @@ require "open3"
 require "yaml"
 
 WATCH_SECONDS = 15
+NO_CHECKS_SECONDS = 120
 GH_FAILURES_IN_A_ROW = 4
 NO_CHECKS_REPORTED = /no checks reported/
-NOT_FOUND = /HTTP 404/
+WORKFLOW_NOT_ON_DEFAULT_BRANCH = /could not find workflow file/
 GH_HINT = /^hint:/
 PASSING_BUCKETS = %w[pass skipping].freeze
 PASSING_CONCLUSIONS = %w[success skipped neutral].freeze
 STARTUP_FAILURE = "startup_failure"
 GITHUB_STARTED_EVENT = "dynamic"
-WORKFLOWS_DIRECTORY = ".github/workflows"
-WORKFLOW_FILE = /\.ya?ml\z/
-PUSH_TYPES = %w[opened synchronize reopened].freeze
-SKIP_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|\n\n\nskip-checks: ?true\s*\z/i
+WORKFLOWS_DIRECTORY = ".github/workflows/"
+PULL_REQUEST_EVENTS = %w[pull_request pull_request_target].freeze
 
 USAGE = <<~TEXT
   pr-wait — wait until a pull request's CI is green, has failed, or can't start for a conflict
 
   Usage: pr-wait <number or URL>
 
-  Reads the pull request's checks, its workflow runs and whether it merges into
-  its base branch every #{WATCH_SECONDS} seconds, prints one line on the first final state
-  and exits:
+  Every #{WATCH_SECONDS} seconds it reads the pull request's checks, the workflow runs
+  on its latest commit and whether it merges into its base branch. On the first
+  final state it prints one sentence saying what happened and what to do next,
+  and exits: CI passed, checks failed, a conflict keeps CI from starting, the
+  repository has no CI, CI didn't start within #{NO_CHECKS_SECONDS} seconds of the latest
+  commit, the pull request was merged or closed, or gh kept failing.
 
-    green               every check passed or was skipped, or every workflow run did
-    failed: <names>     the checks or workflow runs that didn't pass, once none is still running
-    conflicting         it conflicts with its base branch, so CI won't start
-    no ci               no GitHub Actions workflow runs for its latest commit
-    merged              it was merged
-    closed              it was closed unmerged
-    error: <message>    gh failed on the first read, or #{GH_FAILURES_IN_A_ROW} reads in a row
-
-  Reports green only once GitHub has worked out that it merges. Waits while any
-  check or workflow run on its latest commit is still running; runs GitHub
-  starts on its own (event dynamic), such as Copilot's review, are left out.
-  When none has started, it reads the repository's enabled workflows that
-  trigger on pull requests, with their types, branches and paths filters and the
-  commit's skip instructions, against the pull request: none runs for it, no ci;
-  one does, it waits for as long as CI takes. A running pr-wait follows new
-  pushes. Changes nothing.
+  Runs GitHub starts on its own, such as Copilot's review, are left out. A
+  running pr-wait follows new pushes. Changes nothing.
   Run it as a Monitor with its longest timeout, and again when that expires.
 TEXT
 
@@ -66,113 +54,26 @@ def gh_json(*args)
   JSON.parse(gh(*args))
 end
 
-class Workflows
-  def initialize(host, repo, pr)
-    @host = host
-    @repo = repo
-    @pr = pr
+def pull_request_ci?(repo)
+  gh_json("workflow", "list", "--repo", repo, "--json", "path")
+    .map { |workflow| workflow["path"] }
+    .select { |path| path.start_with?(WORKFLOWS_DIRECTORY) }
+    .any? { |path| PULL_REQUEST_EVENTS.intersect?(events(repo, path)) }
+end
+
+def events(repo, path)
+  document = YAML.safe_load(gh("workflow", "view", File.basename(path), "--yaml", "--repo", repo), aliases: true) || {}
+  triggers = document.key?("on") ? document["on"] : document[true]
+  case triggers
+  when String then [triggers]
+  when Array then triggers
+  when Hash then triggers.keys
+  else []
   end
+rescue GhError => error
+  raise unless error.message.match?(WORKFLOW_NOT_ON_DEFAULT_BRANCH)
 
-  def run?
-    (triggered?("pull_request", @pr["headRefOid"]) && !skipped?) ||
-      triggered?("pull_request_target", @pr["baseRefName"])
-  end
-
-  private
-
-  def triggered?(event, ref)
-    files(ref).any? do |path|
-      next false if disabled.include?(path)
-
-      events = on(path, ref)
-      events.key?(event) && filters_pass?(events[event] || {})
-    end
-  end
-
-  def filters_pass?(filters)
-    types_pass?(filters["types"]) &&
-      list_pass?([@pr["baseRefName"]], filters["branches"], filters["branches-ignore"]) &&
-      list_pass?(changed_files, filters["paths"], filters["paths-ignore"])
-  end
-
-  def types_pass?(types)
-    types.nil? || Array(types).intersect?(PUSH_TYPES)
-  end
-
-  def list_pass?(names, only, ignore)
-    return names.any? { |name| included?(name, only) } if only
-    return names.any? { |name| !included?(name, ignore) } if ignore
-
-    true
-  end
-
-  def included?(name, patterns)
-    Array(patterns).reduce(false) do |included, pattern|
-      negated = pattern.start_with?("!")
-      matches = glob(negated ? pattern[1..] : pattern).match?(name)
-      matches ? !negated : included
-    end
-  end
-
-  def glob(pattern)
-    Regexp.new("\\A#{pattern.gsub(/\\.|\*\*|\*|\[[^\]]*\]|[?+]|[^\\*\[?+]+/) { |token| glob_token(token) }}\\z")
-  end
-
-  def glob_token(token)
-    case token
-    when "**" then ".*"
-    when "*" then "[^/]*"
-    when "?", "+" then token
-    when /\A\[/ then token
-    when /\A\\/ then Regexp.escape(token[1])
-    else Regexp.escape(token)
-    end
-  end
-
-  def on(path, ref)
-    document = YAML.safe_load(api("contents/#{path}?ref=#{ref}", raw: true), aliases: true) || {}
-    triggers = document.key?("on") ? document["on"] : document[true]
-    case triggers
-    when String then {triggers => nil}
-    when Array then triggers.to_h { |event| [event, nil] }
-    when Hash then triggers
-    else {}
-    end
-  end
-
-  def files(ref)
-    @files ||= {}
-    @files[ref] ||= begin
-      JSON.parse(api("contents/#{WORKFLOWS_DIRECTORY}?ref=#{ref}"))
-        .select { |entry| entry["type"] == "file" && entry["name"].match?(WORKFLOW_FILE) }
-        .map { |entry| entry["path"] }
-    rescue GhError => error
-      raise unless error.message.match?(NOT_FOUND)
-
-      []
-    end
-  end
-
-  def disabled
-    @disabled ||= gh_json("workflow", "list", "--all", "--repo", "#{@host}/#{@repo}", "--json", "path,state")
-      .reject { |workflow| workflow["state"] == "active" }
-      .map { |workflow| workflow["path"] }
-  end
-
-  def changed_files
-    @changed_files ||= JSON.parse(api("pulls/#{@pr["number"]}/files", "--paginate", "--slurp"))
-      .flatten
-      .flat_map { |file| [file["filename"], file["previous_filename"]].compact }
-  end
-
-  def skipped?
-    JSON.parse(api("commits/#{@pr["headRefOid"]}"))["commit"]["message"].match?(SKIP_CI)
-  end
-
-  def api(path, *flags, raw: false)
-    accept = raw ? ["-H", "Accept: application/vnd.github.raw"] : []
-    gh("api", "--hostname", @host, *accept, *flags, "repos/#{@repo}/#{path}")
-  end
+  []
 end
 
 class Watch
@@ -181,13 +82,15 @@ class Watch
   end
 
   def verdict
-    pr = gh_json("pr", "view", @pull_request, "--json", "state,mergeable,headRefOid,baseRefName,number,url")
-    return pr["state"].downcase unless pr["state"] == "OPEN"
-    return "conflicting" if pr["mergeable"] == "CONFLICTING"
+    pr = gh_json("pr", "view", @pull_request, "--json", "number,state,mergeable,headRefOid,baseRefName,url")
+    @name = "Pull request ##{pr["number"]}"
+    return "#{@name} was merged; there is nothing left to wait for." if pr["state"] == "MERGED"
+    return "#{@name} was closed without merging; there is nothing left to wait for." unless pr["state"] == "OPEN"
+    return conflicting(pr["baseRefName"]) if pr["mergeable"] == "CONFLICTING"
 
-    host, repo = pr["url"].match(%r{\Ahttps?://([^/]+)/([^/]+/[^/]+)/pull/}).captures
-    follow(pr, host, repo)
-    runs = gh_json("run", "list", "--repo", "#{host}/#{repo}", "--commit", pr["headRefOid"], "--json", "name,status,conclusion,event")
+    follow(pr["headRefOid"])
+    repo = pr["url"][%r{\Ahttps?://([^/]+/[^/]+/[^/]+)/pull/}, 1]
+    runs = gh_json("run", "list", "--repo", repo, "--commit", pr["headRefOid"], "--json", "name,status,conclusion,event")
       .reject { |run| run["event"] == GITHUB_STARTED_EVENT }
     return if runs.any? { |run| run["status"] != "completed" }
 
@@ -195,14 +98,36 @@ class Watch
     return if registered.any? { |check| check["bucket"] == "pending" }
 
     failed = registered.empty? ? failed_runs(runs) : failed_checks(registered) + runs_failed_before_checks(runs)
-    return "failed: #{failed.uniq.join(", ")}" if failed.any?
+    return failed(failed.uniq) if failed.any?
     return unless pr["mergeable"] == "MERGEABLE"
-    return no_ci if registered.empty? && runs.empty?
+    return nothing_started(repo) if registered.empty? && runs.empty?
 
-    "green"
+    "#{@name}: CI passed on its latest commit and it merges cleanly, so CI no longer holds up the merge."
+  end
+
+  def gh_failed(message, read_once)
+    return "pr-wait stopped: gh failed #{GH_FAILURES_IN_A_ROW} times in a row while it waited (#{message}). Once gh works again, run pr-wait again." if read_once
+
+    "pr-wait could not start: gh failed (#{message}). Check the pull request's number or URL and that gh is signed in, then run pr-wait again."
   end
 
   private
+
+  def conflicting(base)
+    "#{@name} conflicts with #{base}, so CI won't start on it. Merge #{base} into it with a merge commit, push, and run pr-wait again."
+  end
+
+  def failed(names)
+    "#{@name}: these checks failed on its latest commit: #{names.join(", ")}. Read their logs, push a fix, and run pr-wait again."
+  end
+
+  def nothing_started(repo)
+    @ci = pull_request_ci?(repo) if @ci.nil?
+    return "#{@name}: the repository has no enabled workflow that runs on pull requests, so no CI will report on it and CI doesn't hold up the merge." unless @ci
+    return unless Time.now - @since > NO_CHECKS_SECONDS
+
+    "#{@name}: the repository has workflows that run on pull requests, but none started within #{NO_CHECKS_SECONDS} seconds of its latest commit. A workflow's filters may skip it, or GitHub didn't start CI. Don't merge it on this; report it to whoever leads the work."
+  end
 
   def checks
     gh_json("pr", "checks", @pull_request, "--json", "name,bucket")
@@ -212,17 +137,11 @@ class Watch
     []
   end
 
-  def follow(pr, host, repo)
-    return if pr["headRefOid"] == @head
+  def follow(head)
+    return if head == @head
 
-    @head = pr["headRefOid"]
-    @workflows = Workflows.new(host, repo, pr)
-    @ci = nil
-  end
-
-  def no_ci
-    @ci = @workflows.run? if @ci.nil?
-    "no ci" unless @ci
+    @head = head
+    @since = Time.now
   end
 
   def failed_checks(checks)
@@ -252,7 +171,7 @@ loop do
     failures += 1
     next if read_once && failures < GH_FAILURES_IN_A_ROW
 
-    puts "error: #{error.message}"
+    puts watch.gh_failed(error.message, read_once)
     exit 1
   end
   if line
