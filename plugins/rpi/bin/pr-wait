@@ -1,0 +1,139 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+
+WATCH_SECONDS = 15
+NO_CHECKS_SECONDS = 120
+GH_FAILURES_IN_A_ROW = 4
+NO_CHECKS_REPORTED = /no checks reported/
+GH_HINT = /^hint:/
+PASSING_BUCKETS = %w[pass skipping].freeze
+PASSING_CONCLUSIONS = %w[success skipped neutral].freeze
+STARTUP_FAILURE = "startup_failure"
+GITHUB_STARTED_EVENT = "dynamic"
+
+USAGE = <<~TEXT
+  pr-wait — wait until a pull request's CI is green, has failed, or can't start for a conflict
+
+  Usage: pr-wait <number or URL>
+
+  Reads the pull request's checks, its workflow runs and whether it merges into
+  its base branch every #{WATCH_SECONDS} seconds, prints one line on the first final state
+  and exits:
+
+    green               every check passed or was skipped, or every workflow run did
+    failed: <names>     the checks or workflow runs that didn't pass, once none is still running
+    conflicting         it conflicts with its base branch, so CI won't start
+    no checks           no CI ran for its latest commit #{NO_CHECKS_SECONDS} seconds after pr-wait first saw it
+    merged              it was merged
+    closed              it was closed unmerged
+    error: <message>    gh failed on the first read, or #{GH_FAILURES_IN_A_ROW} reads in a row
+
+  Reports green only once GitHub has worked out that it merges. Waits while its
+  checks aren't registered yet after a push, and while any workflow run on its
+  latest commit is still running; runs GitHub starts on its own (event dynamic),
+  such as Copilot's review, are left out. A running pr-wait follows new pushes.
+  Changes nothing.
+  Run it as a Monitor with its longest timeout, and again when that expires.
+TEXT
+
+if %w[-h --help].include?(ARGV.first)
+  puts USAGE
+  exit
+end
+abort USAGE unless ARGV.size == 1
+
+class GhError < StandardError; end
+
+def gh(*args)
+  out, err, status = Open3.capture3("gh", *args)
+  raise GhError, err.split(GH_HINT).first.to_s.strip unless status.success?
+
+  JSON.parse(out)
+end
+
+class Watch
+  def initialize(pull_request)
+    @pull_request = pull_request
+  end
+
+  def verdict
+    pr = gh("pr", "view", @pull_request, "--json", "state,mergeable,headRefOid,url")
+    return pr["state"].downcase unless pr["state"] == "OPEN"
+    return "conflicting" if pr["mergeable"] == "CONFLICTING"
+
+    follow(pr["headRefOid"])
+    repo = pr["url"][%r{\Ahttps?://([^/]+/[^/]+/[^/]+)/pull/}, 1]
+    runs = gh("run", "list", "--repo", repo, "--commit", @head, "--json", "name,status,conclusion,event")
+      .reject { |run| run["event"] == GITHUB_STARTED_EVENT }
+    return if runs.any? { |run| run["status"] != "completed" }
+
+    registered = checks
+    return if registered.any? { |check| check["bucket"] == "pending" }
+
+    failed = registered.empty? ? failed_runs(runs) : failed_checks(registered) + runs_failed_before_checks(runs)
+    return "failed: #{failed.uniq.join(", ")}" if failed.any?
+    return unless pr["mergeable"] == "MERGEABLE"
+    return no_checks if registered.empty? && runs.empty?
+
+    "green"
+  end
+
+  private
+
+  def checks
+    gh("pr", "checks", @pull_request, "--json", "name,bucket")
+  rescue GhError => error
+    raise unless error.message.match?(NO_CHECKS_REPORTED)
+
+    []
+  end
+
+  def follow(head)
+    return if head == @head
+
+    @head = head
+    @since = Time.now
+  end
+
+  def failed_checks(checks)
+    checks.reject { |check| PASSING_BUCKETS.include?(check["bucket"]) }.map { |check| check["name"] }
+  end
+
+  def failed_runs(runs)
+    runs.reject { |run| PASSING_CONCLUSIONS.include?(run["conclusion"]) }.map { |run| run["name"] }
+  end
+
+  def runs_failed_before_checks(runs)
+    runs.select { |run| run["conclusion"] == STARTUP_FAILURE }.map { |run| run["name"] }
+  end
+
+  def no_checks
+    "no checks" if Time.now - @since > NO_CHECKS_SECONDS
+  end
+end
+
+watch = Watch.new(ARGV.first)
+read_once = false
+failures = 0
+
+loop do
+  sleep WATCH_SECONDS
+  begin
+    line = watch.verdict
+    read_once = true
+    failures = 0
+  rescue GhError, JSON::ParserError, SystemCallError => error
+    failures += 1
+    next if read_once && failures < GH_FAILURES_IN_A_ROW
+
+    puts "error: #{error.message}"
+    exit 1
+  end
+  if line
+    puts line
+    exit
+  end
+end
