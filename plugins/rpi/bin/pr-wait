@@ -9,22 +9,27 @@ USAGE = <<~TEXT
 
   Usage: pr-wait <number>
 
-  Reads the pull request's checks and whether it merges into its base branch
-  every few seconds, prints one line on the first final state and exits:
+  Reads the pull request's checks, its workflow runs and whether it merges into
+  its base branch every 15 seconds, prints one line on the first final state
+  and exits:
 
-    green               every check passed
+    green               every check passed or was skipped
     failed: <names>     the checks that failed, once none is still running
     conflicting         it conflicts with its base branch, so CI won't start
+    no checks           none registered within two minutes: the repository has no CI
     merged, closed      it is no longer open
 
-  Waits while GitHub still computes whether it merges, and while its checks
-  aren't registered yet after a push. Takes a pull request URL too, as gh does.
+  Waits while GitHub still computes whether it merges, while its checks aren't
+  registered yet after a push, and while a workflow run hasn't yet registered
+  the jobs that wait on others. Takes a pull request URL too, as gh does.
   Changes nothing. Run it as a Monitor to hear when it happens.
 TEXT
 
 WATCH_SECONDS = 15
+NO_CHECKS_SECONDS = 120
 NO_CHECKS = /no checks reported/
-PASSED = %w[pass skipping].freeze
+GH_HINT = /^hint:/
+PASSING_BUCKETS = %w[pass skipping].freeze
 
 if %w[-h --help].include?(ARGV.first)
   puts USAGE
@@ -32,39 +37,49 @@ if %w[-h --help].include?(ARGV.first)
 end
 abort USAGE unless ARGV.size == 1
 
-pull_request = ARGV.first
-
 def gh(*args)
   out, err, status = Open3.capture3("gh", *args)
   [status.success? ? JSON.parse(out) : nil, err]
 end
 
 def fail!(err)
-  abort "pr-wait: #{err.lines.reject { |line| line.start_with?("hint:", "  ") }.join.strip}"
+  abort "pr-wait: #{err.split(GH_HINT).first.strip}"
 end
 
-def verdict(pull_request)
-  state, err = gh("pr", "view", pull_request, "--json", "state,mergeable")
-  fail!(err) unless state
-  return state["state"].downcase unless state["state"] == "OPEN"
-  return "conflicting" if state["mergeable"] == "CONFLICTING"
+def verdict(pull_request, started)
+  pr, err = gh("pr", "view", pull_request, "--json", "state,mergeable,headRefOid,url")
+  fail!(err) unless pr
+  return pr["state"].downcase unless pr["state"] == "OPEN"
+  return "conflicting" if pr["mergeable"] == "CONFLICTING"
+
+  repo = pr["url"][%r{github\.com/([^/]+/[^/]+)/pull/}, 1]
+  runs, err = gh("run", "list", "--repo", repo, "--commit", pr["headRefOid"], "--json", "status")
+  fail!(err) unless runs
+  return if runs.any? { |run| run["status"] != "completed" }
 
   checks, err = gh("pr", "checks", pull_request, "--json", "name,bucket")
-  return if err.match?(NO_CHECKS)
+  checks = [] if err.match?(NO_CHECKS)
   fail!(err) unless checks
-  return if checks.empty? || checks.any? { |check| check["bucket"] == "pending" }
+  if checks.empty?
+    return "no checks" if runs.empty? && Time.now - started > NO_CHECKS_SECONDS
+    return
+  end
+  return if checks.any? { |check| check["bucket"] == "pending" }
 
-  failed = checks.reject { |check| PASSED.include?(check["bucket"]) }.map { |check| check["name"] }
+  failed = checks.reject { |check| PASSING_BUCKETS.include?(check["bucket"]) }.map { |check| check["name"] }
   return "failed: #{failed.join(", ")}" if failed.any?
 
-  "green" if state["mergeable"] == "MERGEABLE"
+  "green" if pr["mergeable"] == "MERGEABLE"
 end
 
+pull_request = ARGV.first
+started = Time.now
+
 loop do
-  line = verdict(pull_request)
+  sleep WATCH_SECONDS
+  line = verdict(pull_request, started)
   if line
     puts line
     exit
   end
-  sleep WATCH_SECONDS
 end

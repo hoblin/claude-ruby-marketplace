@@ -101,7 +101,7 @@ Review, run by `rpi:review-pr`:
 
 ## Tools
 
-rpi brings a few command-line tools for what an agent does often: leading other sessions, reading past ones, keeping the thoughts repository in sync. As rpi lets the human focus on what matters, the tools do the same for an agent: instead of scripting the same commands again, it spends its attention on the work and on communication. Each tool's `--help` opens with a line saying what it does, and a hook puts those lines into every session, and back after a compaction, under the folder the tools live in, so an agent knows the tools exist before it needs one and finds them whether or not that folder is on its PATH. A person can run them by hand too.
+rpi brings a few command-line tools for what an agent does often: leading other sessions, reading past ones, waiting on a pull request's CI, keeping the thoughts repository in sync. As rpi lets the human focus on what matters, the tools do the same for an agent: instead of scripting the same commands again, it spends its attention on the work and on communication. Each tool's `--help` opens with a line saying what it does, and a hook puts those lines into every session, and back after a compaction, under the folder the tools live in, so an agent knows the tools exist before it needs one and finds them whether or not that folder is on its PATH. A person can run them by hand too.
 
 The Design step reads gem documentation with the [yard-md](https://github.com/hoblin/yard-md) gem: `yard-md` extracts it, `mdri` reads it. The same hook lists the two when they are on the PATH.
 
@@ -118,7 +118,7 @@ The session tools let the manager lead worker sessions in tmux: a tmux session p
 - **`session-close <project>:<clone>`** — closes an idle session; the window stays for `session-start`.
 - **`session2md <session.jsonl>`** — renders a session as the conversation it was.
 
-**`pr-wait <number>`** waits on a pull request's CI and its conflicts with the base branch together, prints `green`, `failed: <names>` or `conflicting` and exits; run it as a Monitor. A conflicting pull request gets no CI run, so a wait on its checks alone never ends.
+**`pr-wait <number>`** waits on a pull request's CI and its conflicts with the base branch together, prints one line — `green`, `failed: <names>`, `conflicting`, `no checks` where the repository has no CI, or `merged`/`closed` — and exits; run it as a Monitor. A conflicting pull request gets no CI run, so a wait on its checks alone never ends.
 
 The thoughts tools take an optional path inside the thoughts repository to act on. Without one, they act on the thoughts repository the current repository's `thoughts/` links to, and on `~/thoughts` where there is no such link.
 

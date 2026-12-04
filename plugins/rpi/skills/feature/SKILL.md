@@ -92,7 +92,7 @@ Description: summary, test plan, breaking changes. Link to the issue.
 ### Step 9: CI Monitoring
 
 Run `pr-wait <number>` as a Monitor; Step 10 can start while it waits.
-On `conflicting`, merge the base branch in with a merge commit and push.
+On `conflicting`, merge the base branch in with a merge commit, push and run `pr-wait` again; on `no checks`, the repository has no CI to wait for.
 If tests fail, investigate root cause vs flakiness.
 Fix flaky tests – don't just retry; stabilize the test.
 
