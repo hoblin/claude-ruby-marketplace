@@ -214,7 +214,7 @@ Ask in plain text whether to post the review to the PR: yes, edit, or cancel.
 - **Cancel** — discard
 
 If the verdict is APPROVE and nothing in the gathered artifacts blocks delivery (no "don't merge until…" notes, dependent PRs, or coordinated-deploy requirements in the ticket, reviews, or findings), include a fourth option: **Approve & merge**.
-- **Approve & merge** — post the approving review, then run `pr-wait <PR_NUMBER>` as a Monitor with its longest timeout, armed again when that expires; when it reports CI no longer holds up the merge, merge using the repository's convention (e.g. squash). On anything else, stop and report — never merge red.
+- **Approve & merge** — post the approving review, then run `pr-wait <PR_NUMBER>` as a Monitor with its longest timeout, armed again when that expires; when it reports that CI doesn't hold up the merge, merge using the repository's convention (e.g. squash). On anything else, stop and report — never merge red.
 
 Once confirmed, post the review:
 
