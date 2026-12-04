@@ -91,7 +91,8 @@ Description: summary, test plan, breaking changes. Link to the issue.
 
 ### Step 9: CI Monitoring
 
-Arm a Monitor on the checks; Step 10 can start while they run.
+Run `pr-wait <number>` as a Monitor; Step 10 can start while it waits.
+On `conflicting`, merge the base branch in with a merge commit and push.
 If tests fail, investigate root cause vs flakiness.
 Fix flaky tests – don't just retry; stabilize the test.
 

@@ -28,7 +28,7 @@ Repositories differ. In some, Copilot reviews a pull request on its own once it'
 6. **Ask Copilot to review again:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2.
 7. **The loop ends when Copilot's review recommends merging.**
 
-A pull request that conflicts with its base branch gets neither a CI run nor a review, so a wait on it never ends. Before every wait, check `gh pr view <number> --json mergeable --jq .mergeable`: `MERGEABLE`, `CONFLICTING`, or `UNKNOWN` (still computing; ask again in a few seconds). On `CONFLICTING`, merge the base branch in with a merge commit, push, and only then wait.
+When `pr-wait` reports `conflicting`, the pull request gets neither a CI run nor a review until the conflict is gone: merge the base branch in with a merge commit and push.
 
 When Copilot keeps raising new small points round after round, decide with the human when the pull request is done: through the manager when it leads your work, directly when you're talking with them. Copilot helps; the decision is yours and the human's.
 

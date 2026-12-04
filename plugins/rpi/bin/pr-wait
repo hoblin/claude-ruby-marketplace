@@ -1,0 +1,70 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+
+USAGE = <<~TEXT
+  pr-wait — wait until a pull request's CI is green, has failed, or can't start for a conflict
+
+  Usage: pr-wait <number>
+
+  Reads the pull request's checks and whether it merges into its base branch
+  every few seconds, prints one line on the first final state and exits:
+
+    green               every check passed
+    failed: <names>     the checks that failed, once none is still running
+    conflicting         it conflicts with its base branch, so CI won't start
+    merged, closed      it is no longer open
+
+  Waits while GitHub still computes whether it merges, and while its checks
+  aren't registered yet after a push. Takes a pull request URL too, as gh does.
+  Changes nothing. Run it as a Monitor to hear when it happens.
+TEXT
+
+WATCH_SECONDS = 15
+NO_CHECKS = /no checks reported/
+PASSED = %w[pass skipping].freeze
+
+if %w[-h --help].include?(ARGV.first)
+  puts USAGE
+  exit
+end
+abort USAGE unless ARGV.size == 1
+
+pull_request = ARGV.first
+
+def gh(*args)
+  out, err, status = Open3.capture3("gh", *args)
+  [status.success? ? JSON.parse(out) : nil, err]
+end
+
+def fail!(err)
+  abort "pr-wait: #{err.lines.reject { |line| line.start_with?("hint:", "  ") }.join.strip}"
+end
+
+def verdict(pull_request)
+  state, err = gh("pr", "view", pull_request, "--json", "state,mergeable")
+  fail!(err) unless state
+  return state["state"].downcase unless state["state"] == "OPEN"
+  return "conflicting" if state["mergeable"] == "CONFLICTING"
+
+  checks, err = gh("pr", "checks", pull_request, "--json", "name,bucket")
+  return if err.match?(NO_CHECKS)
+  fail!(err) unless checks
+  return if checks.empty? || checks.any? { |check| check["bucket"] == "pending" }
+
+  failed = checks.reject { |check| PASSED.include?(check["bucket"]) }.map { |check| check["name"] }
+  return "failed: #{failed.join(", ")}" if failed.any?
+
+  "green" if state["mergeable"] == "MERGEABLE"
+end
+
+loop do
+  line = verdict(pull_request)
+  if line
+    puts line
+    exit
+  end
+  sleep WATCH_SECONDS
+end
