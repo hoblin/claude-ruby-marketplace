@@ -21,14 +21,14 @@ Every push of fixes brings a new review, and every review finds new small points
 Repositories differ. In some, Copilot reviews a pull request on its own once it's marked ready; in some, only when asked; in some, it isn't available at all, and then this loop doesn't apply. So right after marking the pull request ready, see whether Copilot's review was requested. The request shows only in the pull request's timeline, as a `review_requested` event (`gh api repos/{owner}/{repo}/issues/<number>/timeline`), never in `reviewRequests`. When there is none since the pull request was marked ready, request it as in step 6; a wait on a review nobody requested never ends.
 
 1. **Mark the pull request ready.**
-2. **Start a Monitor for Copilot's new review comments on the pull request,** and let it wake you when they arrive. Run `pr-wait <number>` as a Monitor beside it, unless one is still running; it follows new pushes.
+2. **Start a Monitor for Copilot's new review comments on the pull request,** and let it wake you when they arrive. Run `pr-wait <number>` as a Monitor beside it, with its longest timeout, armed again when that expires, unless one is still running; it follows new pushes.
 3. **Verify every finding against the code** and decide, as above, whether it's fixed or declined.
 4. **Fix what you accepted, and push.**
 5. **Close every thread.** A fixed finding gets a reply naming the fix, a declined one its reason; then the thread is resolved. An open thread reads as an unanswered finding to whoever looks next, the human included.
 6. **Ask Copilot to review again:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2.
 7. **The loop ends when Copilot's review recommends merging.**
 
-When `pr-wait` reports `conflicting`, the pull request gets neither a CI run nor a review until the conflict is gone: merge the base branch in with a merge commit, push and run `pr-wait` again.
+When `pr-wait` reports `conflicting`, the pull request gets neither a CI run nor a review until the conflict is gone: merge the base branch in with a merge commit, push and run `pr-wait` again. On `error:`, report it.
 
 When Copilot keeps raising new small points round after round, decide with the human when the pull request is done: through the manager when it leads your work, directly when you're talking with them. Copilot helps; the decision is yours and the human's.
 
