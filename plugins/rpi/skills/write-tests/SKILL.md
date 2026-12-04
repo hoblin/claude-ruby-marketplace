@@ -19,6 +19,8 @@ Each fact is proved in one place: in the test of the object that owns it. An ans
 
 ## Antipatterns
 
+None of these describes a feature of our application. Deleting one leaves no gap: a gap is a feature no test describes, and it is closed by a test that describes that feature.
+
 A test of the framework or a gem describes the dependency, not our feature. We trust a dependency's documented interface and build on it, without checking that it does what it declares; the dependency tests its own code. Ours would run on every CI run to catch what only an upgrade can change, and the upgrade's pull request is where that is checked. Delete those.
 
 A test of the implementation asserts how the code reaches its result instead of the result: the path it takes, the steps it makes, the state it keeps inside, anything visible only from within. It describes how the feature is built, not what it does. It fails when the code is reshaped and the feature still works, so every refactor turns it red, and it stays green when the feature breaks in a way the pinned path didn't foresee. Delete those.
