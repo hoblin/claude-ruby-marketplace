@@ -1,0 +1,10 @@
+name: pr-wait test
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+jobs:
+  echo:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo pr-wait test
