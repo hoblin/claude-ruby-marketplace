@@ -110,7 +110,7 @@ rpi runs on a few command-line tools: [mise](https://mise.jdx.dev) installs the 
 The session tools let the manager lead worker sessions in tmux: a tmux session per project, named after it, and a window per clone, named after the clone (`one`, `two`). A worker is addressed as `<project>:<clone>` and runs as `<project>-<clone>`.
 
 - **`session-start <project>:<clone> <dir> [claude flags…]`** — finds or creates the window, the agent and a fresh session in `<dir>`; refuses an agent that is working or asking. Extra flags pass through to Claude Code, such as `--resume <session-id>`.
-- **`session-send <project>:<clone> <text>`** — types into the input box and presses Enter, as the worker's human would. A fresh session's first message goes as `/rpi:worker <text>`, so every worker starts with its skill.
+- **`session-send <project>:<clone> <text>`** — types into the input box and presses Enter, as the worker's human would.
 - **`session-list [project]`** — each session: working or idle and for how long, model, context size, last ask, latest step.
 - **`session-peek <project>:<clone>`** — the screen now, and the conversation since the last ask.
 - **`session-watch <project>:<clone> <pattern>`** — waits for a line on the session's screen that matches the pattern, prints it and exits; run it as a Monitor.

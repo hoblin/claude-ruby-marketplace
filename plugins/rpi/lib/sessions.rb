@@ -9,7 +9,6 @@ module Sessions
   SESSION2MD = File.expand_path("../bin/session2md", __dir__)
   SHELLS = %w[bash zsh fish sh dash ksh].freeze
   ASKERS = %w[human peer].freeze
-  WORKER = "/rpi:worker"
   PANE_FORMAT = "\#{session_name}\t\#{window_name}\t\#{window_id}\t\#{pane_id}\t\#{pane_current_command}"
   ANSI = /\e\[[\d;]*m|\e\]8;[^\e]*\e\\/
   DIM = "\e[2m"
