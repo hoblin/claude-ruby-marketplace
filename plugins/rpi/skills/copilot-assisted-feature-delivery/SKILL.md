@@ -14,7 +14,7 @@ Each finding is a claim to verify against the code.
 - **A claim that's right is fixed:** a real defect, a real risk, or a small point within the feature's scope.
 - **A claim that's wrong, a nitpick, a style point or a speculative edge case gets one reply** in its thread, a line saying why the code stays and pointing to the evidence.
 
-Every review finds new small points. Fixing them round after round costs hours and buys nothing; weighing each finding on its merits, and asking for another review only when step 6 calls for it, is what lets the loop end.
+Every review finds new small points. Fixing them round after round costs hours and buys nothing; weighing each finding on its merits is what lets the loop end.
 
 ## The loop
 
@@ -26,7 +26,7 @@ Repositories differ. In some, Copilot reviews a pull request on its own once it'
 4. **Fix what you accepted, and push.**
 5. **Close every thread.** A fixed finding gets a reply naming the fix, a declined one its reason; then the thread is resolved. An open thread reads as an unanswered finding to whoever looks next, the human included.
 6. **Ask Copilot to review again only after a big problem, or many small points, that you accepted and fixed:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2. When Copilot finds a big problem, all its attention goes to it, and it may miss other things; with that problem fixed, it checks the change again. Only what you accepted counts, at the size you judged it: a finding you declined brings no repeat, however serious Copilot made it sound.
-7. **The loop ends when a review brings no more than a small point or two, or none.** The points you accept are fixed and pushed, and Copilot isn't asked again.
+7. **The loop ends when a review leaves nothing that step 6 calls for.** A review Copilot still brings on its own, after a push, goes through steps 3 to 7 like any other.
 
 A pull request that conflicts with its base branch gets no review from Copilot until the conflict is gone: when a review is due, merge the base branch in, push, and request it with the command in step 6.
 
