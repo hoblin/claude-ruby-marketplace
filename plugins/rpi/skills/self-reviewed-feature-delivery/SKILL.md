@@ -15,9 +15,9 @@ Each reviewer reads the diff, the ticket and the history, and nothing of yours. 
 
 The pull request stays a draft until the loop ends.
 
-1. **Run `/rpi:review-pr self-review <number>`.** One pass reviews the change, judges the findings, fixes what you accept, pushes and runs `pr-wait` as a Monitor. Don't wait on `pr-wait`: go to step 2; a CI failure or a conflict reaches you through it, with what to do next.
-2. **Run it again with only the reviewers who brought a [major] or many [minor] findings that you accepted and fixed,** and repeat. A reviewer that finds a big problem gives it all its attention and may miss other things in its area; with that problem fixed, it checks its area again. A reviewer with only a small finding or two is done once those are fixed. Only what you accepted counts, at the severity you judged it: a finding you declined brings no repeat, whatever severity the reviewer gave it. Each reviewer that runs again gets the same prompt it had the first time: a reviewer told what was found or fixed last time looks through your eyes again. So name the reviewers to `/rpi:review-pr`, a generic one by its domain, without saying why: its additional instructions reach every reviewer, and your list is the explicit skip it asks for, ticket delivery included.
-3. **The loop ends when no reviewer is left to run again.** A pass's verdict doesn't decide this: it counts minors across all reviewers.
+1. **Run `/rpi:review-pr self-review <number>`.** One pass reviews the change, judges the findings, fixes what you accept, pushes and runs `pr-wait` as a Monitor. Go on to the next pass; a CI failure or a conflict reaches you through it, with what to do next.
+2. **Run it again with only the reviewers who found a [major] or many [minor] findings that you accepted and fixed,** and repeat. A reviewer that found a big problem gave it all its attention and may have missed other things in its area; with that problem fixed, it checks its area again, the same way it did the first time, without any bias from you. A finding you declined doesn't count, whatever the reviewer called it.
+3. **The loop ends when a pass's verdict is APPROVE.** The [minor] and [nit] findings it accepts are fixed and pushed with that pass.
 
 ## The merge
 
