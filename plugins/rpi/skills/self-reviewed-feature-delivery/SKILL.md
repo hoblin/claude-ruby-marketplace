@@ -16,7 +16,7 @@ Each reviewer reads the diff, the ticket and the history, and nothing of yours. 
 The pull request stays a draft until the loop ends.
 
 1. **Run `/rpi:review-pr self-review <number>`.** One pass reviews the change, judges the findings, fixes what you accept, pushes and runs `pr-wait` as a Monitor. Go on to the next pass; a CI failure or a conflict reaches you through it, with what to do next.
-2. **Run it again with only the reviewers whose findings you fixed,** and repeat. A reviewer that found a problem focused on it and may have passed over others; with that problem fixed, a fresh blind pass reads the change without the focus it gave itself.
+2. **Run it again with only the reviewers who found a [major] or many [minor] findings that you accepted and fixed,** and repeat. A reviewer that found a big problem gave it all its attention and may have missed other things in its area; with that problem fixed, it checks its area again, the same way it did the first time, without any bias from you. A finding you declined doesn't count, whatever the reviewer called it.
 3. **The loop ends when a pass's verdict is APPROVE.** The [minor] and [nit] findings it accepts are fixed and pushed with that pass.
 
 ## The merge

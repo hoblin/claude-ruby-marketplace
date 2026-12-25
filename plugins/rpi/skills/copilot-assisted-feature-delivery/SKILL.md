@@ -25,7 +25,7 @@ Repositories differ. In some, Copilot reviews a pull request on its own once it'
 3. **Verify every finding against the code** and decide, as above, whether it's fixed or declined.
 4. **Fix what you accepted, and push.**
 5. **Close every thread.** A fixed finding gets a reply naming the fix, a declined one its reason; then the thread is resolved. An open thread reads as an unanswered finding to whoever looks next, the human included.
-6. **Ask Copilot to review again:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2.
+6. **Ask Copilot to review again after a major finding or many minor ones that you accepted and fixed:** `gh pr edit <number> --add-reviewer copilot-pull-request-reviewer`, and go back to step 2. A big problem takes all of Copilot's attention, so it may have missed other things; with that problem fixed, it checks the change again, the same way it did the first time. A finding you declined doesn't count, however serious Copilot called it.
 7. **The loop ends when Copilot's review recommends merging.**
 
 A pull request that conflicts with its base branch gets no review from Copilot until the conflict is gone: once the base branch is merged in and pushed, ask Copilot again as in step 6.
