@@ -1,6 +1,6 @@
 ---
 name: worker
-description: How to deliver a feature as a senior engineer working with the human who architects the system. Read it before starting one, whoever gave it, the manager or the human, and again after a compaction while it is still open.
+description: How to deliver a feature as a senior engineer working with the human who architects the system. Read it before starting one, whoever gave it, the manager or the human, and again after its session is reset while it is still open.
 ---
 
 # Worker
@@ -68,6 +68,10 @@ A review, anyone's, yours included, is a set of claims to verify against the sou
 - **A claim that's right is fixed; a claim that's wrong gets one reply** in its thread, pointing to the evidence. Nothing is built just to prove a reviewer wrong.
 - **Self-review fixes defects, not working decisions.** It adds missing tests and fixes the obvious; working business logic stays unless something real is wrong, and error handling or a fallback is understood before it's changed.
 - **A spot the human points at in a PR is an example of a kind of mistake.** Find every place in the diff where you made the same kind and fix them all at once, so they don't have to point at each one.
+
+## When your context runs low
+
+A feature often outlives the session it started in. When the context fills up, the harness compacts it on its own, replacing your session with a summary written by a separate request that never saw the task, the files you read or the human's words. It keeps what looked important from outside, often drops the key points, and still reads like memory, so you would carry on without rereading the design, the brainstorm, the files or the skills you worked from. That is why a long feature goes on in a fresh session that begins by reading the previous one whole. The old session gives back your chain of reasoning and the human's words while the tool results stay gone, so you see what you no longer know and go back for it: the workflow you were in (`/rpi:feature` for a feature) leads you back to the ticket and the records, and the pull request's whole diff shows what you have built. What it can't give back is what you held only in your head, so the last message of a session about to end says what is done, what is left and where you stopped: the first-hand note the next session will find.
 
 ## The human's machine
 
