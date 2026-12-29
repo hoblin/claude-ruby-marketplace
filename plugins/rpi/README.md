@@ -113,7 +113,7 @@ The session tools let the manager lead worker sessions in tmux: a tmux session p
 - **`session-send <project>:<clone> <text>`** — types into the input box and presses Enter, as the worker's human would.
 - **`session-list [project]`** — each session: working or idle and for how long, model, context size, last ask, latest step.
 - **`session-peek <project>:<clone>`** — the screen now, and the conversation since the last ask.
-- **`session-watch <project>:<clone> <pattern>`** — waits for a line on the session's screen that matches the pattern, prints it and exits; run it as a Monitor.
+- **`session-watch <project>:<clone> <pattern>`** — waits for a line on the session's screen that matches the pattern, prints it and exits; run it as a Monitor. With `--context 900k` in place of the pattern, it waits instead for the session's context to reach that size.
 - **`session-stop <project>:<clone>`** — stops the current turn; the session keeps its context.
 - **`session-close <project>:<clone>`** — closes an idle session; the window stays for `session-start`.
 - **`session2md <session.jsonl>`** — renders a session as the conversation it was.
