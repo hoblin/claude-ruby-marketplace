@@ -12,7 +12,7 @@ USAGE = <<~TEXT
   Reads the screen of tmux window <clone> of tmux session <project> every few
   seconds until a line matches the regular expression <pattern>, prints that line
   and exits. With --context, reads the session's file instead, and prints and
-  exits once its context reaches <tokens> thousand tokens, e.g. --context 900k.
+  exits once its context reaches <tokens> thousand tokens, e.g. --context 850k.
   Changes nothing. Run it as a Monitor to hear when it happens.
 TEXT
 
