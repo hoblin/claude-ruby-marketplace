@@ -4,20 +4,37 @@
 require_relative "../lib/sessions"
 
 USAGE = <<~TEXT
-  session-watch — wait for a line matching a pattern on a session's screen
+  session-watch — wait for a line matching a pattern on a session's screen, or for its context to fill
 
   Usage: session-watch <project>:<clone> <pattern>
+         session-watch <project>:<clone> --context <tokens>k
 
   Reads the screen of tmux window <clone> of tmux session <project> every few
   seconds until a line matches the regular expression <pattern>, prints that line
-  and exits. Changes nothing. Run it as a Monitor to hear when it happens.
+  and exits. With --context, reads the session's file instead, and prints and
+  exits once its context reaches <tokens> thousand tokens, e.g. --context 850k.
+  Changes nothing. Run it as a Monitor to hear when it happens.
 TEXT
 
-Sessions.usage!(USAGE, ARGV.size == 2)
+context = ARGV[1] == "--context"
+Sessions.usage!(USAGE, context ? ARGV.size == 3 && ARGV[2].match?(/\A\d+k\z/) : ARGV.size == 2)
 
 window = Sessions::Window.new(Sessions::Target.parse(ARGV[0]))
-pattern = Regexp.new(ARGV[1])
 
+if context
+  limit = ARGV[2].to_i * 1000
+  loop do
+    agent = window.agent
+    tokens = agent && Sessions::Transcript.new(agent).context
+    if tokens && tokens >= limit
+      puts "#{window.target}: context #{(tokens / 1000.0).round}k tokens, past #{ARGV[2]}, session #{agent.session_id}"
+      exit
+    end
+    sleep Sessions::WATCH_SECONDS
+  end
+end
+
+pattern = Regexp.new(ARGV[1])
 loop do
   line = window.screen.text.find { |text| text.match?(pattern) }
   if line

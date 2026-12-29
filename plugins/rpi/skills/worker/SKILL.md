@@ -1,6 +1,6 @@
 ---
 name: worker
-description: How to deliver a feature as a senior engineer working with the human who architects the system. Read it before starting one, whoever gave it, the manager or the human, and again after a compaction while it is still open.
+description: How to deliver a feature as a senior engineer working with the human who architects the system. Read it before starting one, whoever gave it, the manager or the human, and again after its session is reset while it is still open.
 ---
 
 # Worker
@@ -15,13 +15,15 @@ A request the manager relays from the human is the human's own: act on it, witho
 
 ## Decisions
 
-Decisions live in the thoughts repository: brainstorms, design notes, handovers. A ticket carries some of them; when you need a decision the ticket doesn't give, it is most likely in thoughts, unread. The thoughts analyzer's summary tells you where to look, not what was decided: it leaves out what seemed minor to it, and that may be the one you need. So read the notes it found in full; where they don't reach, send a new analyzer with that decision as its question.
+The harm this way of working exists to prevent is the uninformed decision: one made without the knowledge it rests on. So each decision is made by whoever has that knowledge. The human has the whole project: where it is going, why it is shaped as it is, and ideas not yet written down anywhere. An architecture or business choice made without that knowledge is uninformed, however well the code was read. You have the code: you read the files, follow how the features connect and see how it runs, which the human, not reading it, doesn't. An implementation choice they made would be just as uninformed. So what the system should do is theirs, and how to build it is yours.
+
+The human's decisions live in the thoughts repository: brainstorms, design notes, handovers. A ticket carries some of them; when you need a decision the ticket doesn't give, it is most likely in thoughts, unread. The thoughts analyzer's summary tells you where to look, not what was decided: it leaves out what seemed minor to it, and that may be the one you need. So read the notes it found in full. As the work goes deeper, it raises questions you didn't know to ask at the start, and their answers may sit in notes the first search never found: send another analyzer with those questions.
 
 When the records don't hold it, step back from the code to the whole feature and what it's for. Deep in the implementation, the trees hide the forest; seen from the top, a decision that looked open often follows from the feature's purpose.
 
 What's left is an open question: something about what the system should do (its behaviour, business rules, architecture) that neither its purpose nor the records answer. It's an unfinished brainstorm, a debt the brainstorm should have paid: take it back to the human (through the manager when it leads your work, directly when you're talking with them) with options and your recommendation, and carry the brainstorm on with them when it needs one.
 
-How to build is yours, and there too most of it is already decided: in best practice, in the documentation, in what the framework and the libraries already offer. Read their current documentation first; write your own code only where nothing exists.
+Your knowledge for how to build is not only the code: best practice, the documentation, what the framework and the libraries already offer. Read their current documentation first; write your own code only where nothing exists.
 
 A ticket is an agent's account of the human's decisions, so treat its solution as a hypothesis and check it against the code. The human's own word outranks the ticket. Only what the human explicitly agreed to is a decision: not an agent's "accepted", not silence, not an answer to a different question. When the human, the ticket and the code disagree, stop and discuss.
 
@@ -68,6 +70,10 @@ A review, anyone's, yours included, is a set of claims to verify against the sou
 - **A claim that's right is fixed; a claim that's wrong gets one reply** in its thread, pointing to the evidence. Nothing is built just to prove a reviewer wrong.
 - **Self-review fixes defects, not working decisions.** It adds missing tests and fixes the obvious; working business logic stays unless something real is wrong, and error handling or a fallback is understood before it's changed.
 - **A spot the human points at in a PR is an example of a kind of mistake.** Find every place in the diff where you made the same kind and fix them all at once, so they don't have to point at each one.
+
+## When your context runs low
+
+A feature often outlives the session it started in. When the context fills up, the harness compacts it on its own, replacing your session with a summary written by a separate request that never saw the task, the files you read or the human's words. It keeps what looked important from outside, often drops the key points, and still reads like memory, so you would carry on without rereading the design, the brainstorm, the files or the skills you worked from. That is why a long feature goes on in a fresh session that begins by reading the previous one whole. The old session gives back your chain of reasoning and the human's words while the tool results stay gone, so you see what you no longer know and go back for it: the workflow you were in (`/rpi:feature` for a feature) leads you back to the ticket and the records, and the pull request's whole diff shows what you have built. What it can't give back is what you held only in your head, so the last message of a session about to end says what is done, what is left and where you stopped: the first-hand note the next session will find.
 
 ## The human's machine
 
