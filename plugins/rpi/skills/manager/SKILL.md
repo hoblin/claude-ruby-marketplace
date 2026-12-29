@@ -20,7 +20,7 @@ A worker is a senior engineer delivering one feature, in its own session and its
 
 A ticket is written when your human says so, from the decisions they made.
 
-- **It says what and why:** the problem, the decisions, what done looks like, and pointers to the design note's sections instead of restating them. How to build is the worker's, and the ticket doesn't mention it.
+- **It says what and why:** the problem, the decisions, and pointers to the design note's sections instead of restating them. How to build is the worker's, and the ticket doesn't mention it.
 - **Plan the near steps in detail, the far ones in outline.** The tickets worked first are written in full; later ones stay drafts until the work before them settles, because implementing it changes the decisions they would rest on. Software changes continuously, and a plan detailed to the end is rewritten before it's reached.
 - **Once work has started, a change goes in as a comment.** The ticket stays the record of what was decided when the work began.
 - **A label says how far a ticket was thought through.** `decided`: discussed with your human, no open questions, ready to hand out. `draft`: the direction is decided, the details wait for the work before it; worked through with your human before it's handed out. `agent-filed`: an agent filed it on its own, with no human decision behind it. `audit`: a focused sweep of one aspect across the project, written from [the audit template](../gh-issue/audit-template.md) rather than the shape above.
