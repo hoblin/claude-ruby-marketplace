@@ -2,8 +2,8 @@
 # frozen_string_literal: true
 
 # Renders a Claude Code session transcript (.jsonl) as the conversation it was:
-# who spoke and what they said, with tool calls, tool results and harness
-# bookkeeping dropped.
+# who spoke, what they said and which tools and skills the assistant used, with
+# tool results and harness bookkeeping dropped.
 
 require "json"
 require "optparse"
@@ -20,9 +20,14 @@ parser = OptionParser.new do |opts|
     Usage: session2md <session.jsonl> [options]
            grep -Rn <term> ~/.claude/projects | session2md [options]
 
-    Renders a Claude Code session as the conversation it was — who spoke and what
-    they said — dropping tool calls, tool results and harness bookkeeping. A day of
-    work measures ~4.7M tokens raw, 38k in full, 9k as an index.
+    Renders a Claude Code session as the conversation it was — who spoke, what they
+    said, and which tools and skills the assistant used between its words —
+    dropping tool results and harness bookkeeping. A day of work measures ~4.7M
+    tokens raw, 39k in full, 10k as an index.
+
+    Each stretch of tool calls between two texts becomes one indented line, such as
+    "3 tools (Bash, Read) called", and a skill activation a line of its own, such as
+    "skill rpi:brainstorm activated". In the index each is a row of its own.
 
     Sessions live in ~/.claude/projects/<cwd, every character but a letter or digit
     replaced by ->/<uuid>.jsonl, named by uuid, so list them by recency:
@@ -64,7 +69,7 @@ parser = OptionParser.new do |opts|
 end
 parser.parse!
 
-Turn = Struct.new(:line, :at, :who, :text)
+Turn = Struct.new(:line, :at, :who, :text, :tool_line)
 Session = Struct.new(:source, :branch, :turns)
 
 COMMAND_NAME = %r{<command-name>([^<]+)</command-name>}
@@ -131,9 +136,35 @@ def speech(record, thinking:)
   end
 end
 
+Call = Struct.new(:line, :at, :tool, :skill)
+
+def tool_calls(record, line, at)
+  return [] unless record["type"] == "assistant"
+
+  Array(record.dig("message", "content")).filter_map { |block|
+    next unless block["type"] == "tool_use"
+
+    skill = block.dig("input", "skill") if block["name"] == "Skill"
+    Call.new(line, at, block["name"], skill)
+  }
+end
+
+def call_turns(calls)
+  calls.chunk_while { |call, following| !call.skill && !following.skill }.map { |stretch|
+    first = stretch.first
+    text = if first.skill
+      "skill #{first.skill} activated"
+    else
+      "#{stretch.size} tool#{"s" unless stretch.size == 1} (#{stretch.map(&:tool).uniq.join(", ")}) called"
+    end
+    Turn.new(first.line, first.at, "claude", text, true)
+  }
+end
+
 def read_session(source, from: nil, to: nil, thinking: false)
   branch = nil
   turns = []
+  calls = []
 
   File.foreach(source).with_index(1) do |line, number|
     next if from && number < from
@@ -141,13 +172,18 @@ def read_session(source, from: nil, to: nil, thinking: false)
 
     record = JSON.parse(line)
     branch ||= record["gitBranch"]
+    at = Time.iso8601(record["timestamp"]) if record["timestamp"]
 
     who, text = speech(record, thinking: thinking)
-    next if text.nil? || text.empty?
-
-    turns << Turn.new(number, Time.iso8601(record["timestamp"]), who, text)
+    unless text.nil? || text.empty?
+      turns.concat(call_turns(calls))
+      calls = []
+      turns << Turn.new(number, at, who, text)
+    end
+    calls.concat(tool_calls(record, number, at))
   end
 
+  turns.concat(call_turns(calls))
   Session.new(source, branch, turns)
 end
 
@@ -176,14 +212,19 @@ def render_full(session, indices)
   puts shown.first.at.localtime.strftime("%Y-%m-%d %H:%M")
 
   indices.each_with_index do |index, position|
+    turn = turns[index]
     previous = indices[position - 1] unless position.zero?
     if previous && index - previous > 1
       puts "\n⋯ #{index - previous - 1} turns ⋯"
-    elsif previous && (gap = (turns[index].at - turns[previous].at).to_i) >= GAP_SECONDS
+    elsif previous && (gap = (turn.at - turns[previous].at).to_i) >= GAP_SECONDS
       puts "\n⋯ #{elapsed(gap)} later ⋯"
     end
-    puts
-    puts "#{turns[index].who}: #{turns[index].text}"
+    if turn.tool_line
+      puts "  #{turn.text}"
+    else
+      puts
+      puts "#{turn.who}: #{turn.text}"
+    end
   end
 
   puts

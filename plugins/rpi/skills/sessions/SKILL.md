@@ -12,9 +12,14 @@ A session `.jsonl` is mostly tool output and bookkeeping. `session2md` renders i
 Usage: session2md <session.jsonl> [options]
        grep -Rn <term> ~/.claude/projects | session2md [options]
 
-Renders a Claude Code session as the conversation it was — who spoke and what
-they said — dropping tool calls, tool results and harness bookkeeping. A day of
-work measures ~4.7M tokens raw, 38k in full, 9k as an index.
+Renders a Claude Code session as the conversation it was — who spoke, what they
+said, and which tools and skills the assistant used between its words —
+dropping tool results and harness bookkeeping. A day of work measures ~4.7M
+tokens raw, 39k in full, 10k as an index.
+
+Each stretch of tool calls between two texts becomes one indented line, such as
+"3 tools (Bash, Read) called", and a skill activation a line of its own, such as
+"skill rpi:brainstorm activated". In the index each is a row of its own.
 
 Sessions live in ~/.claude/projects/<cwd, every character but a letter or digit
 replaced by ->/<uuid>.jsonl, named by uuid, so list them by recency:
