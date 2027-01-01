@@ -15,9 +15,9 @@ Usage: session2md <session.jsonl> [options]
 Renders a Claude Code session as the conversation it was — who spoke, what they
 said, and which tools and skills the assistant used between its words —
 dropping tool results and harness bookkeeping. A day of work measures ~4.7M
-tokens raw, 39k in full, 10k as an index.
+tokens raw, 39k in full, 11k as an index.
 
-Each stretch of tool calls between two texts becomes one indented line, such as
+Each stretch of tool calls between two turns becomes one indented line, such as
 "3 tools (Bash, Read) called", and a skill activation a line of its own, such as
 "skill rpi:brainstorm activated". In the index each is a row of its own.
 

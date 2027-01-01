@@ -23,9 +23,9 @@ parser = OptionParser.new do |opts|
     Renders a Claude Code session as the conversation it was — who spoke, what they
     said, and which tools and skills the assistant used between its words —
     dropping tool results and harness bookkeeping. A day of work measures ~4.7M
-    tokens raw, 39k in full, 10k as an index.
+    tokens raw, 39k in full, 11k as an index.
 
-    Each stretch of tool calls between two texts becomes one indented line, such as
+    Each stretch of tool calls between two turns becomes one indented line, such as
     "3 tools (Bash, Read) called", and a skill activation a line of its own, such as
     "skill rpi:brainstorm activated". In the index each is a row of its own.
 
@@ -71,6 +71,7 @@ parser.parse!
 
 Turn = Struct.new(:line, :at, :who, :text, :tool_line)
 Session = Struct.new(:source, :branch, :turns)
+Call = Struct.new(:line, :at, :tool, :skill)
 
 COMMAND_NAME = %r{<command-name>([^<]+)</command-name>}
 COMMAND_ARGS = %r{<command-args>([^<]*)</command-args>}
@@ -135,8 +136,6 @@ def speech(record, thinking:)
     ["user", note] if note
   end
 end
-
-Call = Struct.new(:line, :at, :tool, :skill)
 
 def tool_calls(record, line, at)
   return [] unless record["type"] == "assistant"
@@ -215,7 +214,7 @@ def render_full(session, indices)
     turn = turns[index]
     previous = indices[position - 1] unless position.zero?
     if previous && index - previous > 1
-      puts "\n⋯ #{index - previous - 1} turns ⋯"
+      puts "\n⋯ #{turns[(previous + 1)...index].count { |skipped| !skipped.tool_line }} turns ⋯"
     elsif previous && (gap = (turn.at - turns[previous].at).to_i) >= GAP_SECONDS
       puts "\n⋯ #{elapsed(gap)} later ⋯"
     end
@@ -229,10 +228,6 @@ def render_full(session, indices)
 
   puts
   puts shown.last.at.localtime.strftime("%Y-%m-%d %H:%M")
-end
-
-def anchor(turns, line)
-  turns.rindex { |turn| turn.line <= line }
 end
 
 if (source = ARGV.first)
@@ -257,12 +252,15 @@ abort "session2md: stdin carries no <session>.jsonl:line: prefixes — grep with
 
 hits.each_with_index do |(path, numbers), index|
   session = read_session(path, thinking: options[:thinking])
-  next if session.turns.empty?
+  turns = session.turns
+  spoken = turns.each_index.reject { |turn| turns[turn].tool_line }
+  spoken_ends = spoken.drop(1) << turns.size
 
-  indices = numbers.filter_map { |number| anchor(session.turns, number) }
+  indices = numbers.filter_map { |number| spoken.rindex { |turn| turns[turn].line <= number } }
     .flat_map { |found| ((found - options[:context])..(found + options[:context])).to_a }
-    .select { |found| found.between?(0, session.turns.size - 1) }
+    .select { |found| found.between?(0, spoken.size - 1) }
     .uniq.sort
+    .flat_map { |position| (spoken[position]...spoken_ends[position]).to_a }
   next if indices.empty?
 
   puts if index.positive?
