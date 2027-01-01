@@ -17,10 +17,6 @@ said, and which tools and skills the assistant used between its words —
 dropping tool results and harness bookkeeping. A day of work measures ~4.7M
 tokens raw, 39k in full, 11k as an index.
 
-Each stretch of tool calls between two turns becomes one indented line, such as
-"3 tools (Bash, Read) called", and a skill activation a line of its own, such as
-"skill rpi:brainstorm activated". In the index each is a row of its own.
-
 Sessions live in ~/.claude/projects/<cwd, every character but a letter or digit
 replaced by ->/<uuid>.jsonl, named by uuid, so list them by recency:
 
