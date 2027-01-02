@@ -70,12 +70,28 @@ Session = Struct.new(:source, :branch, :turns)
 Call = Struct.new(:line, :at, :tool, :skill)
 
 COMMAND_NAME = %r{<command-name>([^<]+)</command-name>}
-COMMAND_ARGS = %r{<command-args>([^<]*)</command-args>}
+COMMAND_ARGS = %r{<command-args>(.*?)</command-args>}m
+SKILL_BODY = "Base directory for this skill:"
 GREP_PREFIX = /\A(.+?):(\d+):/
 
 def slash_command(content)
   name = content[COMMAND_NAME, 1] or return nil
   [name, content[COMMAND_ARGS, 1]].compact.map(&:strip).reject(&:empty?).join(" ")
+end
+
+def typed_text(record, content)
+  return human_text(content) unless content.is_a?(String) && content[COMMAND_NAME]
+
+  return if record["stackedExpansion"]
+
+  record["stackedOriginalInput"] || slash_command(content)
+end
+
+def command_skill_body?(record)
+  block = Array(record.dig("message", "content")).first
+  # A Skill tool call's body carries sourceToolUseID; tool_calls already gives it its skill line.
+  record["isMeta"] && !record["sourceToolUseID"] &&
+    block.is_a?(Hash) && block["text"].to_s.start_with?(SKILL_BODY)
 end
 
 def assistant_text(record, thinking:)
@@ -119,7 +135,7 @@ def speech(record, thinking:)
   content = record.dig("message", "content")
 
   if record.dig("origin", "kind") == "human"
-    ["user", human_text(content)]
+    ["user", typed_text(record, content)]
   elsif record.dig("attachment", "origin", "kind") == "human"
     ["user", human_text(record.dig("attachment", "prompt"))]
   elsif record["type"] == "assistant"
@@ -160,6 +176,7 @@ def read_session(source, from: nil, to: nil, thinking: false)
   branch = nil
   turns = []
   calls = []
+  command = nil
 
   File.foreach(source).with_index(1) do |line, number|
     next if from && number < from
@@ -168,6 +185,9 @@ def read_session(source, from: nil, to: nil, thinking: false)
     record = JSON.parse(line)
     branch ||= record["gitBranch"]
     at = Time.iso8601(record["timestamp"]) if record["timestamp"]
+    content = record.dig("message", "content")
+    command = content[COMMAND_NAME, 1] if record["type"] == "user" && content.is_a?(String)
+    calls << Call.new(number, at, "Skill", command.delete_prefix("/")) if command && command_skill_body?(record)
 
     who, text = speech(record, thinking: thinking)
     unless text.nil? || text.empty?
