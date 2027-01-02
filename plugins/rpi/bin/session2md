@@ -78,6 +78,19 @@ def slash_command(content)
   [name, content[COMMAND_ARGS, 1]].compact.map(&:strip).reject(&:empty?).join(" ")
 end
 
+def typed_text(record, content)
+  return human_text(content) unless content.is_a?(String) && content[COMMAND_NAME]
+
+  record["stackedOriginalInput"] || slash_command(content) unless record["stackedExpansion"]
+end
+
+def skill_body?(record)
+  block = Array(record.dig("message", "content")).first
+  # The body of a Skill tool call carries sourceToolUseID; its line comes from the call.
+  record["isMeta"] && !record["sourceToolUseID"] &&
+    block.is_a?(Hash) && block["text"].to_s.start_with?("Base directory for this skill:")
+end
+
 def assistant_text(record, thinking:)
   Array(record.dig("message", "content")).filter_map { |block|
     case block["type"]
@@ -119,7 +132,7 @@ def speech(record, thinking:)
   content = record.dig("message", "content")
 
   if record.dig("origin", "kind") == "human"
-    ["user", human_text(content)]
+    ["user", typed_text(record, content)]
   elsif record.dig("attachment", "origin", "kind") == "human"
     ["user", human_text(record.dig("attachment", "prompt"))]
   elsif record["type"] == "assistant"
@@ -160,6 +173,7 @@ def read_session(source, from: nil, to: nil, thinking: false)
   branch = nil
   turns = []
   calls = []
+  command = nil
 
   File.foreach(source).with_index(1) do |line, number|
     next if from && number < from
@@ -168,6 +182,9 @@ def read_session(source, from: nil, to: nil, thinking: false)
     record = JSON.parse(line)
     branch ||= record["gitBranch"]
     at = Time.iso8601(record["timestamp"]) if record["timestamp"]
+    content = record.dig("message", "content")
+    command = content[COMMAND_NAME, 1] || command if record["type"] == "user" && content.is_a?(String)
+    calls << Call.new(number, at, "Skill", command.delete_prefix("/")) if command && skill_body?(record)
 
     who, text = speech(record, thinking: thinking)
     unless text.nil? || text.empty?
